@@ -88,8 +88,6 @@ const ResolutionTracker = () => {
   };
 
   const processUpdate = async () => {
-    console.log("API Key:", import.meta.env.VITE_ANTHROPIC_API_KEY);
-
     if (!currentUpdate.trim()) return;
 
     setAiThinking(true);
@@ -132,10 +130,50 @@ Analyze this update and respond with ONLY a JSON object (no markdown, no preambl
         }),
       });
 
+      console.log("Response status:", response.status);
+      console.log("Response ok:", response.ok);
+
+      // Get the response data
       const data = await response.json();
+      console.log("Response data:", data);
+
+      // Check if the response is an error
+      if (!response.ok) {
+        console.error("API Error:", data);
+        throw new Error(
+          data.error?.message || data.message || `API Error: ${response.status}`
+        );
+      }
+
+      // Check if we have the expected content structure
+      if (
+        !data.content ||
+        !Array.isArray(data.content) ||
+        data.content.length === 0
+      ) {
+        console.error("Unexpected response structure:", data);
+        throw new Error("Invalid response from AI: missing content");
+      }
+
+      // Check if the first content item has text
+      if (!data.content[0].text) {
+        console.error("No text in response:", data.content[0]);
+        throw new Error("Invalid response from AI: missing text content");
+      }
+
       const aiText = data.content[0].text;
+      console.log("AI text response:", aiText);
+
       const cleanText = aiText.replace(/```json|```/g, "").trim();
-      const aiResponse = JSON.parse(cleanText);
+
+      let aiResponse;
+      try {
+        aiResponse = JSON.parse(cleanText);
+      } catch (parseError) {
+        console.error("JSON parse error:", parseError);
+        console.error("Text that failed to parse:", cleanText);
+        throw new Error("Failed to parse AI response as JSON");
+      }
 
       const newUpdate = {
         id: Date.now(),
@@ -150,11 +188,10 @@ Analyze this update and respond with ONLY a JSON object (no markdown, no preambl
       saveUpdates(updatedList);
       setCurrentUpdate("");
     } catch (error) {
-      console.error("Full error object:", error);
-      console.error("Error message:", error.message);
-      console.error("Error stack:", error.stack);
-      console.error("AI processing error:", error);
-      alert("Failed to process update. Please try again.");
+      console.error("Full error:", error);
+      alert(
+        `Failed to process update: ${error.message}\n\nCheck the browser console for details.`
+      );
     }
 
     setAiThinking(false);
